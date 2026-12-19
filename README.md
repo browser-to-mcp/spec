@@ -1,55 +1,47 @@
 # Browser Workflow Tools for MCP
 
-[Proposal](https://browser-to-mcp.github.io/spec/) |
-[Source](index.bs) |
-[Issues](https://github.com/browser-to-mcp/spec/issues)
+[Read the draft](https://browser-to-mcp.github.io/spec/) ·
+[Implementation](https://github.com/browser-to-mcp/browser-to-mcp) ·
+[Discuss the proposal](https://github.com/browser-to-mcp/spec/issues)
 
----
+A community proposal for turning a reviewed browser workflow into a typed,
+read-only Model Context Protocol tool. This draft tracks the local V0
+implementation at [`ddda521`](https://github.com/browser-to-mcp/browser-to-mcp/tree/ddda521c4954b074bc95fd6f446da6f69d081079).
+It has no official W3C or MCP standards status.
 
-This repository contains a draft contract and execution model for turning a
-reviewed browser workflow into a narrow, typed MCP tool.
+## Find a section
 
-```text
-workflow contract -> validation -> policy check -> replay -> typed result
-```
+| Topic | What it covers |
+| --- | --- |
+| [Quick start](https://browser-to-mcp.github.io/spec/#quick-start) | Validate, inspect, replay and serve the bundled Hacker News workflow. |
+| [Workflow contract](https://browser-to-mcp.github.io/spec/#contract) | YAML, typed inputs, eight actions, records, numbered pages and assertions. |
+| [Browser policy](https://browser-to-mcp.github.io/spec/#security) | Allowed hosts, requests, capabilities and native WebMCP discovery. |
+| [MCP interface](https://browser-to-mcp.github.io/spec/#mcp) | STDIO servers, schemas, results, errors and trace provenance. |
+| [Creating drafts](https://browser-to-mcp.github.io/spec/#authoring) | Recording, authoring, the local interface and assistant or provider build jobs. |
+| [Draft verification](https://browser-to-mcp.github.io/spec/#verification) | Independent checks, approval, version history and shared catalogs. |
+| [Evidence](https://browser-to-mcp.github.io/spec/#evaluation) | Controlled checks, dated live observations, open questions and conformance. |
 
-The proposal covers workflow schemas, deterministic replay, MCP mapping,
-permissions, assertions, redacted traces, provenance, and evaluation. It is an
-early community proposal, not an official W3C or MCP standard.
+The developer server loads validated YAML directly. The library server exposes
+approved, published versions and keeps its startup snapshot until restarted.
+Keeping a draft never publishes it.
 
-### Repository contents
+## Edit and preview
 
-- [`index.bs`](index.bs) is the detailed standards-style source.
-- [`index.html`](index.html) is the dependency-free publication served by
-  GitHub Pages.
-- [The issue tracker](https://github.com/browser-to-mcp/spec/issues) is the
-  public place for design feedback and implementation evidence.
+[`index.bs`](index.bs) contains the proposal and examples. The page template,
+local artwork, styles and optional browser controls live in [`assets/`](assets/).
+The publication has no external runtime dependencies.
 
-### Current scope
+1. Edit the source or template. Run `python3 build.py` with Python 3.9+ to regenerate [`index.html`](index.html).
+2. Open `index.html` directly. Use Cmd/Ctrl + K to search. Without JavaScript, all sections and commands remain readable.
+3. Run `python3 build.py --check` and include the regenerated HTML with your changes. The Pages workflow checks it before deployment.
 
-A reference implementation supports local, read-only workflow validation and
-replay, generated MCP tools over STDIO, structured results, policy enforcement,
-redacted traces, and read-only discovery of native WebMCP metadata. Native
-WebMCP execution, authenticated workflows, writes, hosted browsers, and remote
-transport remain outside the implemented scope.
+To check the standards source separately with Bikeshed, run
+`uvx --python 3.12 bikeshed spec index.bs /tmp/browser-workflow-tools.html`.
 
-The current execution-parity benchmark verifies internal runtime paths that all
-share Playwright. It is not evidence that the project outperforms Playwright or
-Playwright MCP. Product claims require a separate same-model comparison between
-generic browser tools and generated workflow tools, together with safety and
-resilience evaluation.
+When updating the implementation snapshot, check the example YAML, compiled
+digest, CLI arguments and evidence links against that checkout. Keep fixture
+results, live runs and human measurements separate.
 
-### Local preview
+## License
 
-Open `index.html` directly, or serve this repository with any static file
-server.
-
-To validate the standards-style source when Bikeshed is available:
-
-```bash
-uvx bikeshed spec index.bs /tmp/browser-workflow-tools.html
-```
-
-### License
-
-Apache-2.0.
+[Apache-2.0](LICENSE)

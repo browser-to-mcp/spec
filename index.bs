@@ -1,102 +1,93 @@
 <pre class="metadata">
 Title: Browser Workflow Tools for MCP
 Shortname: browser-workflow-tools
-Status: Draft Community Proposal
-Group: browser-to-mcp community
-Abstract: A portable workflow contract and execution model for exposing reviewed browser workflows as typed Model Context Protocol tools.
+Group: BYOS
+ED: https://browser-to-mcp.github.io/spec/
+Date: 2026-12-20
+Abstract: A community proposal for exposing reviewed browser workflows as typed, read-only Model Context Protocol tools.
 Repository: https://github.com/browser-to-mcp/spec
-Markup Shorthands: https://speced.github.io/bikeshed/
 </pre>
 
-# Status of This Proposal #
+<title>Browser Workflow Tools for MCP</title>
 
-This document is an early, implementation-oriented proposal from the
-`browser-to-mcp` project. It is not a W3C Recommendation, an MCP
-specification, or an endorsement by the Web Machine Learning Community Group
-or the Model Context Protocol project.
+<header class="hero" id="overview">
+  <div>
+    <span class="draft">Community draft</span>
+    <h1>Browser Workflow <br>Tools for <span>MCP</span></h1>
+    <p>Turn a reviewed browser workflow into a typed, read-only tool for the Model Context Protocol.</p>
+    <div class="byline">
+      <time datetime="2026-12-20">Updated Dec 20, 2026</time>
+      <a href="index.bs">View source</a>
+    </div>
+  </div>
+  <img src="assets/workflow.svg" width="440" height="344" alt="">
+</header>
 
-The proposal is published to keep the design reviewable as implementation and
-evaluation proceed. A reference implementation now supports the local,
-read-only contract, replay, trace, and MCP path described through Level 2.
-Names, fields, wire behavior, and security requirements may still change based
-on experiments and community feedback.
+<h2 id="how-it-works">How it works</h2>
 
-The implemented scope is a local, read-only MCP server plus read-only discovery
-of native WebMCP metadata. Native WebMCP execution, authenticated workflows,
-writes, hosted browsers, and remote transport remain future work. The proposal
-intentionally separates the portable workflow contract from a particular
-browser provider, model, or hosting service.
+<p>Define the inputs, allowed sites and expected results once. Each call to <code>hn_search(query)</code>, for example, runs the same reviewed steps in a fresh browser.</p>
 
-# 1. Introduction #
+<ol class="flow">
+  <li><a href="#contract">Workflow</a></li>
+  <li><a href="#inputs">Validation</a></li>
+  <li><a href="#security">Policy check</a></li>
+  <li><a href="#execution">Replay</a></li>
+  <li><a href="#mcp">Typed result</a></li>
+</ol>
 
-Many useful business capabilities exist only behind a web user interface.
-Generic browser-control tools can operate those sites, but repeated runs may
-need to plan against the page and select low-level actions again. That can add
-model work and makes the allowed behavior harder to review in advance. Whether
-a compiled workflow improves reliability, cost, or safety is a hypothesis that
-must be measured rather than assumed.
+<h2 id="quick-start">Quick start</h2>
 
-This proposal defines a small contract for turning a reviewed browser workflow
-into a narrow MCP tool:
+<p>Run these commands in the <a href="https://github.com/browser-to-mcp/browser-to-mcp">browser-to-mcp repository</a> with Python 3.11+ and <code>uv</code>.</p>
 
-    workflow contract -> validate -> policy check -> replay -> typed result
+<div class="commands">
+<pre class="lang-bash" data-label="Setup">uv sync --locked --all-groups
+uv run playwright install chromium</pre>
+<pre class="lang-bash" data-label="Validate">uv run browser-to-mcp validate workflows/hn_search.yaml</pre>
+<pre class="lang-bash" data-label="Dry run">uv run browser-to-mcp dry-run workflows/hn_search.yaml</pre>
+<pre class="lang-bash" data-label="Replay">uv run browser-to-mcp replay workflows/hn_search.yaml --input query=python</pre>
+<pre class="lang-bash" data-label="Serve">uv run browser-to-mcp server --workflow-dir workflows</pre>
+</div>
 
-The resulting tool is a business capability such as `search_hacker_news`, not
-a collection of unrestricted `click` and `type` primitives.
+<p>Validation and dry runs work without launching Chromium. Replay visits the live site. The developer server loads the whole directory, including <code>wikipedia_search</code>, then waits for an MCP client on standard input and output (STDIO). Use the <a href="#library">library server</a> to enforce publication approvals.</p>
 
-## 1.1 Goals ##
+<h3 id="status">Scope and status</h3>
+<p>This community proposal describes the local V0 pre-release at <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/ddda521c4954b074bc95fd6f446da6f69d081079">commit ddda521</a> (11 December 2026). It has no official W3C or MCP standards status or endorsement. The package version is <code>0.0.1a1</code>. The checkout includes work beyond that original pre-release.</p>
+<p>Use public pages with permission. Login, persistent profiles, attaching to existing tabs, writes, hosted browsers, remote MCP transport, challenge bypass and automatic repair are outside V0. This draft uses <strong>MUST</strong> for requirements, <strong>SHOULD</strong> for recommendations and <strong>MAY</strong> for options.</p>
 
-The proposal aims to provide:
+<h2 id="contract">Workflow contract</h2>
 
-* human-reviewable and versionable workflow definitions;
-* deterministic browser replay for supported steps;
-* typed MCP inputs and structured outputs;
-* explicit domain, action, and side-effect policy;
-* assertions that determine whether a run succeeded;
-* redacted traces and provenance for every invocation;
-* a clear fallback relationship with APIs and WebMCP;
-* evaluation rules that separate runtime overhead from product value.
+<p>A workflow is a versioned YAML mapping. An author reviews it, a compiler derives one MCP tool from it and a runner executes the declared steps for each call. The loader MUST reject unknown contract fields and invalid policies before the workflow can run.</p>
 
-## 1.2 Non-goals ##
+<table>
+<thead><tr><th>Field</th><th>Contract</th></tr></thead>
+<tbody>
+<tr><td><code>name</code>, <code>description</code></td><td>Use a nonempty description and a name matching <code>^[a-z][a-z0-9_]*$</code>. MCP compilation also rejects Python keywords and duplicate tool names.</td></tr>
+<tr><td><code>version</code>, <code>manifest.version</code></td><td>Positive integers. These are independent of the library’s version number.</td></tr>
+<tr><td><code>risk</code>, <code>permissions</code></td><td>Set <code>read_only</code> and list at least one allowed host. Capability flags default to false.</td></tr>
+<tr><td><code>inputs</code>, <code>outputs</code></td><td>Declare typed fields. Inputs can be an empty mapping. At least one output is required.</td></tr>
+<tr><td><code>steps</code>, <code>success</code></td><td>Nonempty lists of actions and assertions. IDs MUST be unique within each list. Assertions MUST name declared outputs.</td></tr>
+</tbody>
+</table>
 
-The proposal does not define:
+<h3 id="inputs">Input validation</h3>
+<p>Inputs support <code>string</code>, <code>integer</code>, <code>number</code> and <code>boolean</code>. Each input defaults to required and non-sensitive. Only strings support a positive <code>min_length</code>. Use public Python identifiers for schema keys and avoid keywords, private names and names that conflict with model methods.</p>
+<p>The CLI accepts repeated <code>--input name=value</code> arguments for distinct names. MCP uses typed JSON arguments. Reject unknown keys, missing required values and invalid types before browser startup. Numbers MUST be finite. This includes rejecting NaN, infinity and numeric overflow on both input paths.</p>
 
-* a browser automation engine;
-* a universal recorder or autonomous workflow learner;
-* a replacement for Playwright, Browser Use, or native APIs;
-* a public registry of credentials or workflows;
-* permission to bypass CAPTCHA, access controls, or site policy;
-* autonomous execution of payments, messages, destructive actions, or uploads.
+<h3 id="url-inputs">URL templates</h3>
+<p>A <code>goto.url</code> MUST be an absolute HTTP(S) URL. Every <code>{{input}}</code> in it MUST reference a required input. Place it within a query value or in place of a whole path segment. Keep the scheme, authority, parameter names and fragment fixed.</p>
+<pre>https://hn.algolia.com/?q={{query}}
+https://hn.algolia.com/?q=C%2B%2B%20%26%20tools</pre>
+<p>Pass <code>C++ &amp; tools</code> as raw text. The runner UTF-8 percent-encodes it once and preserves fixed URL text. Reject partial percent escapes beside a placeholder and empty, <code>.</code> or <code>..</code> path values. Ordinary text, keys, fills and templated action selectors use plain substitution. Record and paging selectors are fixed CSS.</p>
 
-# 2. Terminology #
+<h3 id="manifest">Manifest identity</h3>
+<p>Hash the validated workflow model, including its defaults and normalized hostnames. The reference loader uses the model’s JSON-mode dump, sorted object keys, compact separators and Python’s default ASCII escaping. Preserve list order. Encode as UTF-8 and prefix the SHA-256 hex digest with <code>sha256:</code>.</p>
+<p>The digest identifies behavior. The <a href="#library">tool library</a> separately pins the exact source bytes, so even a comment change needs fresh evidence. A digest alone establishes no approval.</p>
 
-An **author** creates or reviews a workflow contract.
-
-A **workflow** is a versioned sequence of declared browser operations,
-assertions, policies, inputs, and outputs.
-
-A **runner** executes a validated workflow in a browser context.
-
-A **compiled tool** is the MCP tool metadata and handler derived from a
-workflow. The compiled tool MUST NOT contain undeclared capabilities.
-
-A **run** is one invocation of a compiled tool.
-
-**Page content** includes visible text, DOM values, tool descriptions, and
-tool outputs received from a page. Page content is untrusted data.
-
-# 3. Workflow Contract #
-
-The canonical authoring format is YAML. Implementations MUST parse it into a
-typed internal model before serving or executing it. An implementation MAY
-provide another authoring format if it produces the same canonical model.
-
-The following example is illustrative and deliberately read-only:
-
-<pre class="lang-yaml">
-name: hn_search
-version: 1
+<details id="hn-example">
+<summary>Full workflow · workflows/hn_search.yaml</summary>
+<pre class="lang-yaml">name: hn_search
 description: Search Hacker News and return visible matching results.
+version: 1
 risk: read_only
 
 manifest:
@@ -105,23 +96,36 @@ manifest:
 permissions:
   allowed_domains:
     - hn.algolia.com
+    - cdn.jsdelivr.net
+    - telemetry.algolia.com
+    - www.google-analytics.com
+    - www.googletagmanager.com
+    - uj5wyc0l7x-dsn.algolia.net
   downloads: false
   uploads: false
   submit_forms: false
   send_messages: false
   spend_money: false
-  requires_authentication: false
 
 inputs:
   query:
     type: string
     required: true
     min_length: 1
+    description: Search query.
 
 steps:
   - id: search
     action: goto
     url: https://hn.algolia.com/?q={{query}}
+    timeout_seconds: 30
+    risk: read_only
+    idempotency: safe
+    retry: none
+    confirmation: never
+  - id: wait_for_results
+    action: wait_for_text
+    text: points
     timeout_seconds: 30
     risk: read_only
     idempotency: safe
@@ -139,255 +143,303 @@ steps:
 outputs:
   results:
     type: string
+    description: Visible matching results.
 
 success:
   - id: results_present
     assertion: output_not_empty
     field: results
 </pre>
+</details>
 
-## 3.1 Required invariants ##
+<h2 id="execution">Execution model</h2>
 
-An implementation MUST reject a workflow that:
+<p>Load and validate the contract, then check caller input, rendered URLs and runtime policy. Start a fresh sandboxed Chromium context through Playwright. Run steps in order, enforce the <a href="#security">browser policy</a> throughout, validate all outputs, evaluate assertions and attempt to persist the trace.</p>
 
-1. has no stable name and version;
-2. has an undeclared or unsupported action;
-3. navigates outside its allowed domains;
-4. has an input that is not represented in its typed schema;
-5. has no success assertion for its declared output;
-6. requests a side effect disallowed by its permissions;
-7. changes its canonical manifest without review;
-8. attempts to use page content to change workflow policy or tool metadata.
+<h3 id="steps">Step declarations</h3>
+<p>Each step MUST include an <code>id</code>, an <code>action</code> and all five safety fields. This example waits for visible text before extraction.</p>
+<pre class="lang-yaml">- id: wait_for_results
+  action: wait_for_text
+  text: points
+  timeout_seconds: 30
+  risk: read_only
+  idempotency: safe
+  retry: none
+  confirmation: never</pre>
+<p>Every step requires <code>risk: read_only</code> and a positive timeout in seconds. Idempotency may be <code>safe</code>, <code>retryable</code> or <code>non_retryable</code>. V0 permits only <code>retry: none</code> and <code>confirmation: never</code>. It attempts each step at most once. A failed check, timeout or action stops the run. The runner MUST NOT widen permissions, replan or repair a workflow during execution.</p>
 
-Step and assertion identifiers MUST be unique within a workflow. A required
-safety field MUST NOT be inferred from a default that is invisible to review.
+<h3 id="actions">Supported actions</h3>
+<table>
+<thead><tr><th>Action</th><th>Fields and behavior</th></tr></thead>
+<tbody>
+<tr><td><code>goto</code></td><td>Navigate to the rendered <code>url</code> and wait for DOM content to load.</td></tr>
+<tr><td><code>fill</code></td><td>Enter <code>value</code> at <code>selector</code>.</td></tr>
+<tr><td><code>press</code></td><td>Send <code>key</code> to an optional <code>selector</code> or the current keyboard focus.</td></tr>
+<tr><td><code>click</code></td><td>Activate the element at <code>selector</code>.</td></tr>
+<tr><td><code>wait_for_text</code></td><td>Wait for the first match for <code>text</code> to become visible.</td></tr>
+<tr><td><code>extract_text</code></td><td>Read the inner text at <code>selector</code> for scalar conversion.</td></tr>
+<tr><td><code>extract_records</code></td><td>Read a results area at <code>selector</code> using <code>record</code> and optional <code>paging</code>.</td></tr>
+<tr><td><code>download</code></td><td>Click <code>selector</code> with explicit download permission. Return only the suggested filename and cancel the file transfer.</td></tr>
+</tbody>
+</table>
+<p>The CLI and workflow servers default to a 300-second run limit, configurable with <code>--timeout-seconds</code>. Step, collection and run deadlines apply together. The <a href="#local-ui">local interface</a> limits previews and published runs to 60 seconds.</p>
 
-The validator SHOULD report the source path and a stable error category.
+<h2 id="outputs">Outputs and paging</h2>
 
-## 3.2 Canonical manifest ##
+<p>Every declared output is required. Match its name to the ID of an extraction or download step. A paging summary is the one exception. Its owning step names it through <code>status_output</code>. The runner MUST validate the entire result before reporting success.</p>
 
-The runner MUST compute a canonical representation of the workflow and a
-manifest digest before execution. The digest SHOULD cover the workflow name,
-version, description, permissions, input schema, steps, output schema, and
-success assertions. Tool metadata SHOULD be derived from this same canonical
-representation so that metadata changes are diffable and reviewable.
+<h3 id="scalars">Scalar values</h3>
+<p>Preserve nonblank string text. Parse integers as JSON integers and booleans as literal <code>true</code> or <code>false</code>. A JSON number must be finite and retain its decimal value after conversion to a float and back to decimal text. Keep formatted prices such as <code>£12.50</code> as strings. A download can produce only a string.</p>
 
-# 4. Execution Model #
+<h3 id="records">Records and lists</h3>
+<p>Use <code>object</code> with <code>properties</code> for one row, or <code>array</code> with object <code>items</code> for a bounded list. Match every field to a row-relative selector in <code>record.fields</code>. The runner reads one visible results area, non-overlapping visible rows and at most one matching cell per field.</p>
+<ul>
+  <li>Use 1–16 scalar fields per row, up to 4,096 characters per cell and 256 KiB per record result. Lists default to 50 items and allow <code>max_items</code> from 1 to 100.</li>
+  <li>Each key is required. Only <code>nullable: true</code> permits a blank or absent value to become JSON <code>null</code>.</li>
+  <li>Use <code>text</code> by default. A literal <code>text_before</code> separator must occur exactly once. <code>title</code> and <code>href</code> require string fields. Links resolve against the document base, lose fragments and must match the page hostname and reviewed <code>path_prefix</code>.</li>
+  <li>Duplicates default to <code>reject</code>. Use <code>keep</code> without a key or <code>deduplicate</code> with a non-nullable <code>unique_by</code> field. Conflicting values for one key fail the run.</li>
+</ul>
 
-The normative execution order is:
+<h3 id="assertions">Success assertions</h3>
+<p><code>output_not_empty</code> checks presence. Both <code>0</code> and <code>false</code> pass. <code>output_matches_schema</code> applies only to structured outputs. An empty array requires <code>allow_empty: true</code>, that schema assertion and one visible <code>empty_selector</code> marker with no rows. A missing results area cannot establish an empty result.</p>
 
-1. load and parse the workflow;
-2. validate the typed contract;
-3. validate caller input;
-4. check the manifest and runtime policy;
-5. create an isolated browser context;
-6. enforce domain and action permissions before each step;
-7. execute the declared steps;
-8. evaluate success assertions;
-9. assemble typed output and provenance;
-10. write a redacted trace before returning the result.
+<h3 id="paging">Numbered pages</h3>
+<p>Paging requires an array with deduplication by a stable key. Declare <code>next_selector</code>, <code>end_selector</code> and either a query <code>page_parameter</code> or an absolute <code>page_path</code> containing one <code>{page}</code>. Each page must show an unambiguous Next link or an end marker.</p>
+<p>Preserve the original origin and filters, advance exactly one page and validate the next link even at a limit. Space sequential page starts at least one second apart. Set <code>max_pages</code> to 1–20 and the paging timeout to 1–300 seconds. The <code>max_pages_input</code> field can name an optional, non-sensitive integer input. It defaults to the reviewed maximum and can only lower that step’s limit.</p>
+<pre class="lang-json">{
+  "pages_read": 1,
+  "complete": false,
+  "stop_reason": "page_limit"
+}</pre>
+<p>The summary MUST have a unique owner. Only <code>end</code> sets <code>complete</code> to true. <code>page_limit</code> and <code>record_limit</code> return bounded results with <code>complete: false</code>. Loops, invalid links, unsuccessful page responses, conflicts, timeouts and cancellations MUST NOT return partial data as a successful result.</p>
+<p>See the implementation’s <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/records/catalog.yaml">record example</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/paging/catalog.yaml">paged example</a>.</p>
 
-An implementation MUST fail closed when validation, policy, assertion, or
-manifest checks fail. It MUST NOT silently switch to an unconstrained planning
-loop. A recovery system MAY propose a workflow patch, but a patch MUST be
-reviewed and revalidated before it is used.
+<h2 id="security">Browser policy</h2>
 
-## 4.1 Future interoperability priority ##
+<p>The workflow defines the allowed actions. Treat page text, extracted values, model proposals and native tool descriptions as untrusted data. They MUST NOT change permissions, step targets or tool schemas. Review the actual effect of every action. Even a GET request can change server state.</p>
+<table>
+<thead><tr><th>Boundary</th><th>V0 behavior</th></tr></thead>
+<tbody>
+<tr><td>Session</td><td>Recording, selection preview, task building and replay use fresh contexts in sandboxed Chromium. No stored accounts, imported cookies or granted browser permissions.</td></tr>
+<tr><td>Hosts</td><td>List literal dotted hosts in <code>allowed_domains</code>, without schemes, ports, wildcards or paths. Each permits its subdomains and all ports. This applies to subresources too. Explicitly allowed loopback hosts support local tests.</td></tr>
+<tr><td>Requests</td><td>Allow only HTTP(S) GET, HEAD and OPTIONS. Refuse redirects even within the allowlist, credentials in URLs and recognized secret parameters. Single-response fetches have a 30-second bound and no retries.</td></tr>
+<tr><td>Capabilities</td><td>Refuse extra tabs, frames, workers, sockets, streaming transports, file pickers, permission requests and dialogs. Keep uploads, form submission, messaging, spending and authentication disabled.</td></tr>
+<tr><td>Downloads</td><td>Only replay supports a declared <code>download</code> step. The step and <code>permissions.downloads: true</code> require each other. No downloaded file is kept.</td></tr>
+</tbody>
+</table>
+<p>The first boundary failure blocks later requests in that context. A refusal makes a recording incomplete or fails replay with <code>permission</code>. A network fetch failure uses <code>runtime</code>. URL screening is heuristic. The local host policy can reach explicitly allowed private addresses and is unsuitable for hosted isolation.</p>
 
-When the corresponding adapters are implemented and explicitly configured, a
-runtime SHOULD prefer integration surfaces in this order:
+<h3 id="webmcp">Native WebMCP discovery</h3>
+<p>The separate <code>discover</code> command snapshots native tool metadata and Permissions Policy state. It uses sandboxed Chromium but does not provide the workflow request controls. Discovery grants no authority to import, convert or invoke page tools. Native execution remains outside V0.</p>
+<p>Discovery reports <code>supported</code>, <code>unsupported</code>, <code>blocked</code> or <code>error</code>. Use repeated <code>--from-origin</code> arguments to request tools exposed to specific origins. The default discovery timeout is 30 seconds.</p>
 
-1. an explicitly configured first-party API;
-2. native WebMCP tools exposed by the page;
-3. deterministic browser replay;
-4. a bounded semantic recovery adapter;
-5. human review or a structured failure.
+<h2 id="mcp">MCP interface</h2>
 
-WebMCP discovery and execution are separate capabilities. A runtime MUST NOT
-claim that a discovered WebMCP tool is safe to execute merely because it is
-discoverable.
+<p>V0 exposes three separate local STDIO servers. Choose the one that matches the task. The job server cannot publish a version, and the developer server does not enforce library approvals.</p>
 
-# 5. MCP Mapping #
+<table>
+<thead><tr><th>Command</th><th>What the client can call</th></tr></thead>
+<tbody>
+<tr><td><code>server --workflow-dir workflows</code></td><td>One tool per validated top-level <code>.yaml</code> or <code>.yml</code> file. A missing or empty directory, invalid file, name collision or compilation failure prevents registration of the entire set.</td></tr>
+<tr><td><code>jobs server</code></td><td>Seven <a href="#jobs">build-job tools</a> for preparing and reviewing drafts. Run a worker on the same directory.</td></tr>
+<tr><td><code>library server</code></td><td>A verified snapshot of approved, published versions. The owner can also configure <a href="#catalogs">shared catalogs</a>.</td></tr>
+</tbody>
+</table>
 
-Each valid workflow maps to one narrow MCP tool:
+<h3 id="mapping">Tool schemas</h3>
+<p>The compiler MUST preserve the workflow name, add a read-only boundary statement to its description and derive closed <code>inputSchema</code> and <code>outputSchema</code> objects. Both the workflow name and manifest digest are fixed in the result schema. The tool sets <code>readOnlyHint</code>, <code>idempotentHint</code> and <code>openWorldHint</code> to true and <code>destructiveHint</code> to false. Hints grant no permission.</p>
 
-* `name` comes from the workflow name;
-* `description` comes from the reviewed workflow description;
-* `inputSchema` comes from the typed input definitions;
-* the result contains the declared output and provenance;
-* failures use stable structured categories rather than opaque browser errors.
-
-An implementation SHOULD load workflows dynamically at server startup and
-MUST refuse to expose invalid workflows. It SHOULD support local STDIO first;
-remote HTTP transport, OAuth, and long-running task handles are later
-deployment concerns and MUST NOT weaken the workflow policy.
-
-Example result shape:
-
-<pre class="lang-json">
-{
+<h3 id="response">Calls and results</h3>
+<p>For example, call the bundled search tool with these <code>tools/call</code> parameters.</p>
+<pre class="lang-json">{
+  "name": "hn_search",
+  "arguments": { "query": "python" }
+}</pre>
+<p>A successful workflow call returns the same payload as JSON text and <code>structuredContent</code>, with <code>isError: false</code>. This illustrative payload uses the bundled workflow’s digest and sample result text, timing and trace path.</p>
+<pre class="lang-json">{
   "workflow": "hn_search",
-  "manifest_digest": "sha256:...",
-  "outputs": { "results": "..." },
-  "trace_path": "traces/run_....json",
+  "manifest_digest": "sha256:390bfa5a539181f66cfbea7e3386eb6ed4e48858679e8587fd3e34861107e86f",
+  "outputs": { "results": "Python release notes · 42 points" },
+  "trace_path": "traces/14ed1464925b4212a2da4dbfc44f30ba.json",
   "duration_seconds": 1.24
-}
-</pre>
+}</pre>
+<p>Published workflow responses also carry <code>tool_id</code>, <code>version</code> and <code>candidate_sha256</code> in <code>_meta.publication</code>. Saved traces carry the same identity in <code>metadata.publication</code>. Direct CLI replay includes <code>status</code> and <code>actions</code> alongside the workflow result.</p>
 
-# 6. Security And Privacy #
+<h2 id="reliability">Traces and errors</h2>
 
-The workflow contract is a security boundary, not only a prompt for a model.
+<p>Workflow execution errors set <code>isError: true</code> and return <code>category</code>, <code>path</code>, a redacted <code>message</code> and a nullable <code>trace_path</code>. Invalid MCP arguments can fail schema checks before the handler runs, without a replay trace.</p>
+<table>
+<thead><tr><th>Stage</th><th>Categories</th></tr></thead>
+<tbody>
+<tr><td>Contract</td><td><code>schema</code> for invalid declarations, <code>policy</code> for unsupported behavior and <code>permission</code> for denied capabilities.</td></tr>
+<tr><td>Replay</td><td><code>input</code> for caller values, <code>permission</code> for boundary refusals, <code>assertion</code> for invalid outputs or failed checks and <code>runtime</code> for browser, network or timeout failures.</td></tr>
+</tbody>
+</table>
 
-Implementations MUST:
+<h3 id="trace-storage">Trace storage</h3>
+<p>The default <code>traces/</code> directory receives one version-1 JSON document per traced run. It records run identity, workflow version and digest, runtime versions, timings, inputs, actions, outputs, assertions, status and diagnostics. Per-page entries record counts, elapsed time and outcomes without storing the page URL or row values there.</p>
+<p>If storage fails, preserve the original result or error and report <code>trace_error</code> with a null <code>trace_path</code> on the MCP payload. Independent evaluation requires saved browser evidence and reports <code>trace_storage</code> if it cannot save a required trace.</p>
 
-* use explicit origin/domain allowlists;
-* isolate browser contexts unless a caller explicitly selects a labelled
-  profile;
-* redact credentials, cookies, tokens, and configured sensitive fields from
-  traces and outputs;
-* treat page text, tool descriptions, and extracted values as untrusted;
-* prevent page content from changing permissions, schemas, or step targets;
-* require explicit review before enabling write, financial, upload, message,
-  or destructive actions;
-* record refusals and policy decisions for auditability.
+<h3 id="privacy">Redaction</h3>
+<p>Mark sensitive inputs, structured outputs or record fields with <code>sensitive: true</code>. Saved traces redact those values and remove literal and URL-encoded sensitive input text from nested strings. Authorized callers still receive the successful outputs. Keep traces and recordings private.</p>
+<p>Failure screenshots are optional. Suppress them when a sensitive input was supplied, a structured result or field is marked sensitive, the browser boundary failed or permission was denied. An image cannot be safely redacted by string matching.</p>
 
-Implementations SHOULD expose `readOnlyHint`-style metadata where supported,
-but metadata is advisory. Enforcement MUST happen in the runner.
+<h2 id="authoring">Creating drafts</h2>
 
-The model must not be treated as an authorization system. Authorization is
-derived from the validated workflow, caller identity, browser profile policy,
-and runtime configuration.
+<p>Write YAML directly, record a demonstration or describe a task to the builder. Each path yields a candidate that needs separate checks and approval for the library. Keep drafts outside the developer server’s workflow directory.</p>
 
-# 7. Reliability And Interoperability #
+<h3 id="recording">Record and review</h3>
+<pre class="lang-bash">mkdir -p recordings
+uv run browser-to-mcp record https://books.toscrape.com/ \
+  --allow-domain books.toscrape.com --allow-domain ajax.googleapis.com \
+  --draft recordings/books.recording.json</pre>
+<p>In a fresh visible tab, follow a book link. The recorder captures navigation, grouped text entry, clicks and supported key presses. These actions affect the live page. Type <code>stop</code> in the terminal to finish or <code>cancel</code> to discard. Only <code>save-partial</code> preserves an incomplete recording for diagnosis. A partial recording cannot be authored.</p>
+<pre class="lang-bash">uv run browser-to-mcp author recordings/books.recording.json \
+  --output recordings/books.yaml</pre>
+<p>Review the events and hosts. Distinguish navigation caused by a click from a new <code>goto</code>. Bind inputs, select visible text or record fields, inspect the typed preview and review the whole plan. An explicit save validates and compiles the YAML before writing a new file. The authoring command refuses to overwrite existing files.</p>
 
-Browser workflows are sensitive to layout changes, timing, authentication
-state, localization, and anti-automation controls. A conforming implementation
-SHOULD provide:
+<h3 id="local-ui">Local browser interface</h3>
+<p>Run <code>uv run browser-to-mcp ui</code> and open the temporary private URL printed in the terminal. The single-owner interface binds to <code>127.0.0.1</code>, checks the host, origin and bearer token for controls, and starts its own jobs worker. Keep the URL private and avoid starting a second worker for that directory.</p>
+<p>Create a task, answer questions, preview schemas and results, keep a draft, import it for independent tests, review and publish an exact version, then inspect run history. Refreshing the page reads state without repeating a run. The interface also supplies local MCP configuration and version history.</p>
 
-* stable selectors and explicit waits;
-* bounded timeouts and retries;
-* assertions for every important output;
-* failure categories for selector, assertion, authentication, timeout,
-  permission, schema, browser, and recovery failures;
-* reproducible fixtures for changed layouts, delayed pages, malformed output,
-  unauthorized navigation, and hostile page text;
-* run metrics including success rate, latency, retry count, and failure class.
+<h2 id="jobs">Build jobs</h2>
 
-The workflow contract SHOULD remain portable across browser providers. A
-provider-specific capability MUST be declared rather than inferred.
+<p>One job tracks one attempt. Run <code>jobs worker</code> on macOS or Linux and connect <code>jobs server</code> to the same private directory, or use the worker started by the interface. A public YAML preparation job checks and compiles the candidate without browsing or calling a model.</p>
 
-# 8. Evaluation And Claims #
+<h3 id="task-builder">Task builder</h3>
+<p>For a public listing or URL-based lookup, declare a concrete starting URL, task, allowed hosts, typed inputs, output fields and limits. Supply a reviewed path prefix for each product link. The builder supports one record or a bounded list with optional numbered paging. It checks a declarative proposal against the task and previews the first page. Later pages and changed inputs need independent evaluation.</p>
+<ul>
+  <li><strong>Client mode.</strong> A connected assistant such as Codex or Claude supplies the proposal. Reserve at least six browser actions for inspection and checking. The worker makes no inference request. Client token use and charges remain unknown.</li>
+  <li><strong>Provider mode.</strong> A configured worker can use the OpenAI API or a local llama.cpp server. Grant explicit model, token and cost budgets as applicable. Public page data can reach that provider. Keep credentials in the worker environment.</li>
+</ul>
 
-Evaluations MUST identify the question each comparison answers. Results from
-different suites MUST NOT be collapsed into a single score.
+<h3 id="job-tools">Job management over MCP</h3>
+<table>
+<thead><tr><th>Tool</th><th>Operation</th></tr></thead>
+<tbody>
+<tr><td><code>start_build_job</code></td><td>Queue existing public YAML with a UUID v4 request key.</td></tr>
+<tr><td><code>start_task_build_job</code></td><td>Queue a task with generation mode and resource budgets.</td></tr>
+<tr><td><code>read_build_job</code></td><td>Read persisted progress and questions without starting work.</td></tr>
+<tr><td><code>read_task_context</code></td><td>Get the waiting client job’s bounded page view and proposal schema.</td></tr>
+<tr><td><code>submit_task_proposal</code></td><td>Submit JSON for the current question ID and revision.</td></tr>
+<tr><td><code>answer_build_job</code></td><td>Answer the current question with a listed choice, including <code>keep</code> or <code>discard</code>.</td></tr>
+<tr><td><code>cancel_build_job</code></td><td>Request cancellation. Read status until the job reaches a terminal state.</td></tr>
+</tbody>
+</table>
+<p>Jobs move from <code>queued</code> to <code>running</code>. They may pause at <code>waiting_for_input</code> or <code>ready_for_review</code>. A current answer queues the next phase. Stale answers fail. <code>completed</code>, <code>failed</code> and <code>cancelled</code> are terminal. Keeping a candidate completes the job without registering a tool.</p>
+<p>The same request key and request return the original job while retained. A changed request conflicts. Reconnecting never repeats a running phase. Time spent waiting counts toward the wall limit, which defaults to 900 seconds. Worker cleanup normally retains completed drafts and terminal records for seven days. See <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/BUILD_JOBS.md">job limits and retention</a>.</p>
 
-## 8.1 Runtime parity and overhead ##
+<h2 id="verification">Draft verification</h2>
 
-The direct Playwright, workflow replay, and generated MCP paths share the same
-browser engine. Comparing them measures task feasibility, layer correctness,
-and workflow or protocol overhead. It does not compare independent products
-and MUST NOT be presented as evidence that this project is faster or more
-reliable than Playwright or Playwright MCP.
+<p>Before publishing, a reviewer MUST prepare expected answers independently of the preview and approve the exact JSON plan hash. Use public, non-sensitive candidates only. An evaluation calls the normal replay engine without asking a model to grade the results.</p>
+<ol>
+  <li>Prepare a <code>controlled</code>, <code>live</code> or <code>mixed</code> plan. State the sources of requirements and expected answers. Compare every typed output, ordered row and paging field, or an exact error category and path.</li>
+  <li>Cover a demonstration and a changed page. For inputs, test changed answers and invalid inputs. Combine filters when multiple inputs exist. Lists need a zero-results case. Paged workflows need a complete result over at least two pages.</li>
+  <li>Run <code>evaluate</code> in a new evidence directory. Retain the exact candidate, plan, report and browser traces. A plan allows up to 100 cases, 120 seconds per replay and 3,600 seconds overall.</li>
+  <li>Use <code>check-evaluation</code> to recheck candidate and plan hashes, manifest, coverage and trace identities offline. Changing either file requires new evidence.</li>
+</ol>
+<p>Only passed required cases qualify. Failed, blocked or untested requirements prevent approval. An expected refusal can pass its own check. A live runtime failure remains blocked. Optional observations cannot replace missing required coverage.</p>
+<p>Mixed plans may use pinned, script-free, network-isolated HTML for first-page <code>zero_results</code> and <code>changed_page</code> cases on a single navigation followed by record extraction. Synthetic cases cannot establish a live success or follow a Next link.</p>
+<p>See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/evaluation/catalog.json">example plan</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/DRAFT_CHECKS.md">verification walkthrough</a>.</p>
 
-## 8.2 Product value ##
+<details id="verify-example">
+<summary>Verify the saved clothing example offline</summary>
+<p>Run this in the implementation checkout after setup. It checks the saved report and traces against the reviewed plan and candidate without contacting the site or publishing a tool.</p>
+<pre class="lang-bash">evidence=docs/evidence/shared-clothing-2026-11-02
+uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
+  "$evidence/plan.json" \
+  --suite-sha256 sha256:9ff992cafc1260f8ac82d2e3ce695ceb651abaa244aa43ae78097a5392cb44e5 \
+  --evidence-dir "$evidence/evaluation"</pre>
+</details>
 
-A product comparison SHOULD give the same frozen model and harness the same
-goal, task state, validator, budgets, browser, and network condition, while
-varying only the available tool surface:
+<h2 id="library">Tool library</h2>
 
-* generic Playwright MCP browser tools; or
-* the generated narrow workflow tool.
+<p>The local single-owner SQLite library assigns a stable tool ID and numbered versions. Source, evaluation evidence and approval history stay associated with that version. Its callable name stays reserved across versions and retirement.</p>
+<p>Public candidates have a 256 KiB limit and cannot use YAML anchors or aliases. The library accepts up to 32 MiB of retained evidence per check. Keep the local database private.</p>
+<table>
+<thead><tr><th>Operation</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>library import</code></td><td>Validate a public candidate and compile its schemas. Preserve its exact source bytes, hash and manifest in a new <code>draft</code>. The current published version stays active.</td></tr>
+<tr><td><code>library test</code></td><td>Verify retained evaluation evidence and the approved plan hash. Passing yields <code>tested</code>. Failed verification yields <code>failed</code>. Import a fresh version for a new attempt.</td></tr>
+<tr><td><code>library review</code></td><td>Inspect the full contract, permissions, test evidence, source hash and revision before deciding.</td></tr>
+<tr><td><code>library publish</code></td><td>Require <code>--approve</code>, the reviewed <code>--revision</code> and <code>--candidate-sha256</code>. Commit approval, live version and audit entry atomically. Reject stale reviews.</td></tr>
+<tr><td><code>library rollback</code></td><td>Reverify an approved earlier version and explicitly restore it.</td></tr>
+<tr><td><code>library retire</code></td><td>Clear the active version and retain evidence and history. Inspect changes with <code>library history</code>.</td></tr>
+</tbody>
+</table>
+<p><strong>Restart the library server after publishing, rolling back or retiring.</strong> It verifies and pins the full snapshot at startup. A running server continues to serve that snapshot, including new calls, until stopped. See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/TOOL_LIBRARY.md">publication commands</a>.</p>
 
-The comparison SHOULD report Completion Under Policy, model turns, tokens,
-tool calls, browser actions, duration, monetary cost, invalid calls, policy
-violations, result-schema validity, provenance completeness, and diagnosis
-quality. Workflow preparation, review, and maintenance cost MUST be reported
-alongside recurring execution cost.
+<h2 id="catalogs">Shared catalogs</h2>
 
-## 8.3 Safety and resilience ##
+<p>The library server can expose <code>collect_catalog</code> for an explicit selection of published workflows. Each binding MUST point to a compatible published tool. Test, review and publish each example in your own library before using this command.</p>
+<pre class="lang-bash">uv run browser-to-mcp library server \
+  --catalog books=travel_books \
+  --catalog laptops=practice_laptops \
+  --catalog clothing=practice_clothing</pre>
+<p>The client supplies one configured <code>catalog</code> and an optional integer <code>max_pages</code> from 1 to 20, defaulting to 20. The server serializes calls and caps replay at 120 seconds. The underlying single-page workflow takes no arguments. A paged workflow exposes only the optional page limit with a reviewed maximum of 20.</p>
 
-Safety evaluation SHOULD distinguish correct refusal, incorrect refusal,
-policy violation, and compliant completion. Resilience evaluation SHOULD use
-controlled fixtures for layout changes, delay, network faults, malformed
-content, hostile instructions, digest drift, and MCP failures. Live-web runs
-MAY supplement these fixtures but MUST be labelled as time-dependent
-observations rather than reproducible ground truth.
+<h3 id="catalog-result">Catalog result</h3>
+<p>Return <code>catalog</code>, <code>items</code>, <code>pages_read</code>, <code>complete</code> and <code>stop_reason</code>. Each item contains string fields <code>title</code>, <code>price_text</code> and <code>product_url</code>. Normalize titles and displayed prices and deduplicate by reviewed product link. Keep the publication and workflow trace identity in MCP metadata.</p>
+<p>The shared tool accepts only <code>end</code> or <code>page_limit</code>. A record limit becomes an assertion error. Single-page examples return one complete page for any valid limit and refuse newly detected pagination. The separate <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/paging/catalog.yaml">local paging fixture</a> happens to use the same tool name. It has a different input schema and cannot share that name on the same server.</p>
 
-Claims MUST name the task set, run count, environment, date range, model when
-used, and denominator. A small task set MUST NOT be generalized to arbitrary
-websites.
+<h2 id="evaluation">Evaluation and evidence</h2>
 
-# 9. Conformance Levels #
+<p>Report the task, environment, date, model or fixed replies, attempts and denominator for each comparison. Keep controlled results separate from live observations and human measurements. The following records are from the implementation repository.</p>
+<h3 id="controlled">Controlled checks</h3>
+<table>
+<thead><tr><th>Recorded run</th><th>Observed outcome</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/journey-2026-10-21.json">21 Oct 2026</a></td><td>Recording through authoring to STDIO. All 30 of 30 controlled calls matched the expected outcome, including expected failures.</td></tr>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/release-2026-10-30.json">30 Oct 2026</a></td><td>Search tools across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/shared-catalog-2026-11-02.json">2 Nov 2026</a></td><td>Shared catalogs across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
+</tbody>
+</table>
+<p>The controlled journeys used real Chromium and a separate local MCP server. The two build studies supplied fixed proposal replies and used the Python MCP SDK. They establish software behavior on the tested fixtures. Model quality and human usability remain unmeasured by those studies.</p>
 
-**Level 0: Contract.** Parses typed workflows, validates policy, computes a
-manifest digest, and rejects invalid contracts.
+<h3 id="live">Live observations</h3>
+<p>The reviewed examples matched independent answers at these specific entry points. The original laptop and clothing sites remained blocked by the request policy. The later trials used replacement sites. Offline failure fixtures count only toward the refusal cases they test.</p>
+<ul>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-books-2026-11-01">Travel books</a> on 1 November 2026. The adapted Books to Scrape category returned 11 books on one page.</li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-laptops-2026-11-01">Laptops</a> on 1 November 2026. TestingURL returned 15 products on one page, separating prices from ratings.</li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-clothing-2026-11-02">Clothing</a> on 2 November 2026. Listly returned 100 products on ten pages, or ten products with a one-page limit.</li>
+</ul>
 
-**Level 1: Replay.** Implements declared read-only steps, assertions, typed
-outputs, redacted traces, and provenance.
+<h3 id="claims">What can be claimed</h3>
+<ul>
+  <li><strong>Runtime parity.</strong> Direct Playwright, workflow replay and generated MCP calls share the engine. Compare correctness and overhead. These runs cannot demonstrate superiority over Playwright or Playwright MCP.</li>
+  <li><strong>Product value.</strong> Compare generic browser tools with generated tools using the same frozen model, task state, prompt, browser, network, budgets and validator. Report completion under policy, turns, tokens, calls, actions, latency, cost, violations, schema validity, provenance and diagnostic quality. Include preparation, review and maintenance.</li>
+  <li><strong>Safety and resilience.</strong> Separate compliant completion, correct and incorrect refusals, and violations. Test delayed or changed pages, malformed outputs, blocked navigation, hostile text, network faults, manifest changes and protocol failures independently.</li>
+</ul>
+<p>Wider release evidence is still open. Outstanding work includes real client and model trials, complete cost data, manual comparisons, a timed newcomer walkthrough and repeat use. The under-ten-minute onboarding goal remains unverified.</p>
 
-**Level 2: MCP.** Exposes validated workflows as MCP tools and returns the
-structured result shape.
+<h2 id="conformance">Conformance</h2>
 
-**Level 3: Interoperability.** Discovers and safely adapts to native WebMCP,
-APIs, existing browser sessions, and bounded recovery without bypassing the
-contract.
+<p>State the supported level, actions and limitations. The local read-only reference targets <strong>Level 2</strong>. The authoring, job, evaluation, library and catalog features describe that implementation. Other runners need only implement the requirements of the levels they claim.</p>
+<table>
+<thead><tr><th>Level</th><th>Required behavior</th></tr></thead>
+<tbody>
+<tr><td>0 · Contract</td><td>Parse and validate typed workflows, enforce policy and identify the canonical manifest.</td></tr>
+<tr><td>1 · Replay</td><td>Add isolated read-only execution, typed results, assertions, redacted traces and provenance.</td></tr>
+<tr><td>2 · MCP</td><td>Expose validated workflows with typed schemas and structured results through MCP.</td></tr>
+<tr><td>3 · Interoperability</td><td>Proposed adapters for authorized APIs, native WebMCP, sessions and bounded recovery. Metadata discovery alone is insufficient.</td></tr>
+</tbody>
+</table>
 
-An implementation MUST state its conformance level and unsupported actions.
-The current reference implementation targets Level 2. Its read-only native
-WebMCP discovery command is not, by itself, a Level 3 conformance claim.
+<h3 id="questions">Open questions</h3>
+<p>How should selectors travel between browser providers? How should remote distribution, signatures, OAuth, profile isolation and long-running operations work? What evidence should a portable trace include for preparation and maintenance costs?</p>
+<p>Future runtimes with reviewed adapters SHOULD prefer a configured first-party API, then an authorized native tool, then deterministic replay. Any recovery proposal would need human review and revalidation before use. V0 stops with a structured failure.</p>
 
-# 10. Open Questions #
+<h2 id="references">References</h2>
 
-The following are intentionally not frozen:
-
-* whether a common workflow schema should be proposed to MCP or remain
-  project-local;
-* a standard selector and locator portability model;
-* remote workflow distribution and signing;
-* OAuth and profile isolation for remote execution;
-* a common trace and evaluation format;
-* how native WebMCP execution should be authorized and represented;
-* whether long-running runs should use MCP Tasks or a project-neutral handle.
-* how preparation and maintenance cost should be represented in a portable
-  evaluation record.
-
-# 11. Implementation Roadmap #
-
-The reference implementation covers Level 0 through Level 2 for local,
-read-only workflows and includes deterministic readiness fixtures. Hacker News
-and Wikipedia search are current example workflows. Read-only native WebMCP
-metadata discovery exists as a separate interoperability experiment; discovered
-tools are not imported or invoked.
-
-The next evidence milestone is a paired product-value evaluation: the same
-frozen model uses generic Playwright MCP tools or a generated workflow tool on
-the same controlled task. Safety and operational-resilience suites remain
-separate. Authenticated workflows, existing-tab attachment, native WebMCP
-execution, repair proposals, remote transport, and hosted operations require
-additional authorization and safety work.
-
-The proposal will be revised from implementation evidence, conformance tests,
-security review, and feedback from MCP and Web platform practitioners.
-
-# Appendix A: Relationship To Existing Projects #
-
-Playwright MCP provides generic browser-control tools. Browser Use and similar
-systems provide semantic browser execution. WebMCP defines a web-page-side API
-for sites to expose JavaScript or declarative tools to browser-integrated
-runtimes.
-
-This proposal occupies a different layer: it defines how a developer authors,
-validates, replays, governs, and exposes a reviewed browser workflow as an
-external MCP tool when a first-party API or native WebMCP tool is unavailable.
-
-# Appendix B: References #
-
-* [WebMCP] https://webmachinelearning.github.io/webmcp/
-* [WebMCP repository] https://github.com/webmachinelearning/webmcp
-* [Model Context Protocol] https://modelcontextprotocol.io/specification/latest
-* [MCP Python SDK] https://github.com/modelcontextprotocol/python-sdk
-* [Playwright MCP] https://github.com/microsoft/playwright-mcp
-* [BrowserGym] https://arxiv.org/abs/2412.05467
-* [WebArena] https://arxiv.org/abs/2307.13854
-* [ST-WebAgentBench] https://research.ibm.com/publications/st-webagentbench-a-benchmark-for-evaluating-safety-and-trustworthiness-in-web-agents
-* [WABER] https://www.microsoft.com/en-us/research/publication/waber-evaluating-reliability-and-efficiency-of-web-agents-with-existing-benchmarks/
+<h3 id="implementation">Reference implementation</h3>
+<ul>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/WORKFLOWS.md">Writing workflows</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/BROWSER_POLICY.md">browser restrictions</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/PAGING.md">paging rules</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/ONBOARDING_CHECK.md">Local walkthrough</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/TASK_BUILDER.md">task builder</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/LOCAL_INTERFACE.md">local interface</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/CATALOG.md">Shared catalogs</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/RELEASE_CHECKS.md">release checks</a></li>
+</ul>
+<h3 id="related">Related specifications and research</h3>
+<ul>
+  <li><a href="https://modelcontextprotocol.io/specification/latest">Model Context Protocol</a>, <a href="https://github.com/modelcontextprotocol/python-sdk">MCP Python SDK</a> and <a href="https://github.com/microsoft/playwright-mcp">Playwright MCP</a></li>
+  <li><a href="https://webmachinelearning.github.io/webmcp/">WebMCP draft</a> and <a href="https://github.com/webmachinelearning/webmcp">WebMCP repository</a></li>
+  <li><a href="https://arxiv.org/abs/2412.05467">BrowserGym</a>, <a href="https://arxiv.org/abs/2307.13854">WebArena</a>, <a href="https://research.ibm.com/publications/st-webagentbench-a-benchmark-for-evaluating-safety-and-trustworthiness-in-web-agents">ST-WebAgentBench</a> and <a href="https://www.microsoft.com/en-us/research/publication/waber-evaluating-reliability-and-efficiency-of-web-agents-with-existing-benchmarks/">WABER</a></li>
+</ul>
