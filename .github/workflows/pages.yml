@@ -24,6 +24,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check that the publication matches the draft
+        run: python3 build.py --check
+
       - name: Upload proposal site
         uses: actions/upload-pages-artifact@v3
         with:
