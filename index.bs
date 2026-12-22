@@ -3,7 +3,7 @@ Title: Browser Workflow Tools for MCP
 Shortname: browser-workflow-tools
 Group: BYOS
 ED: https://browser-to-mcp.github.io/spec/
-Date: 2026-12-20
+Date: 2026-12-22
 Abstract: A community proposal for exposing reviewed browser workflows as typed, read-only Model Context Protocol tools.
 Repository: https://github.com/browser-to-mcp/spec
 </pre>
@@ -16,7 +16,7 @@ Repository: https://github.com/browser-to-mcp/spec
     <h1>Browser Workflow <br>Tools for <span>MCP</span></h1>
     <p>Turn a reviewed browser workflow into a typed, read-only tool for the Model Context Protocol.</p>
     <div class="byline">
-      <time datetime="2026-12-20">Updated Dec 20, 2026</time>
+      <time datetime="2026-12-22">Updated Dec 22, 2026</time>
       <a href="index.bs">View source</a>
     </div>
   </div>
@@ -37,21 +37,23 @@ Repository: https://github.com/browser-to-mcp/spec
 
 <h2 id="quick-start">Quick start</h2>
 
-<p>Run these commands in the <a href="https://github.com/browser-to-mcp/browser-to-mcp">browser-to-mcp repository</a> with Python 3.11+ and <code>uv</code>.</p>
+<p>Run the setup and local demo in the <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d">implementation checkout</a> with Python 3.11+ and <code>uv</code>. The demo starts a temporary catalog and a local MCP server. It needs no external website, language model or API key.</p>
 
 <div class="commands">
-<pre class="lang-bash" data-label="Setup">uv sync --locked --all-groups
+<pre class="lang-bash" data-label="Setup">uv sync --locked --all-groups --python 3.11
 uv run playwright install chromium</pre>
+<pre class="lang-bash" data-label="Local demo">uv run python -m examples.local_demo</pre>
 <pre class="lang-bash" data-label="Validate">uv run browser-to-mcp validate workflows/hn_search.yaml</pre>
 <pre class="lang-bash" data-label="Dry run">uv run browser-to-mcp dry-run workflows/hn_search.yaml</pre>
 <pre class="lang-bash" data-label="Replay">uv run browser-to-mcp replay workflows/hn_search.yaml --input query=python</pre>
 <pre class="lang-bash" data-label="Serve">uv run browser-to-mcp server --workflow-dir workflows</pre>
 </div>
 
-<p>Validation and dry runs work without launching Chromium. Replay visits the live site. The developer server loads the whole directory, including <code>wikipedia_search</code>, then waits for an MCP client on standard input and output (STDIO). Use the <a href="#library">library server</a> to enforce publication approvals.</p>
+<p>Look for three notebooks in <code>outputs.products</code>. The green notebook appears on both pages but only once in the result. Check for <code>pages_read: 2</code> and <code>complete: true</code> in <code>outputs.collection</code>. The demo saves a trace and stops both servers.</p>
+<p>The remaining commands use the bundled search workflows. Validation and dry runs work without Chromium. Replay opens the live Hacker News search page. The developer server loads the whole directory, including <code>wikipedia_search</code>, and waits for an <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/README.md#client-configuration">MCP client</a> over standard input and output (STDIO). Use the <a href="#library">library server</a> to enforce publication approvals.</p>
 
 <h3 id="status">Scope and status</h3>
-<p>This community proposal describes the local V0 pre-release at <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/ddda521c4954b074bc95fd6f446da6f69d081079">commit ddda521</a> (11 December 2026). It has no official W3C or MCP standards status or endorsement. The package version is <code>0.0.1a1</code>. The checkout includes work beyond that original pre-release.</p>
+<p>This community draft describes the local V0 implementation at <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d">commit dfab665</a> (22 December 2026). The package version is <code>0.0.1a1</code>. Use the pinned checkout to reproduce the examples. This draft has no official W3C or MCP standards status or endorsement.</p>
 <p>Use public pages with permission. Login, persistent profiles, attaching to existing tabs, writes, hosted browsers, remote MCP transport, challenge bypass and automatic repair are outside V0. This draft uses <strong>MUST</strong> for requirements, <strong>SHOULD</strong> for recommendations and <strong>MAY</strong> for options.</p>
 
 <h2 id="contract">Workflow contract</h2>
@@ -212,7 +214,7 @@ success:
   "stop_reason": "page_limit"
 }</pre>
 <p>The summary MUST have a unique owner. Only <code>end</code> sets <code>complete</code> to true. <code>page_limit</code> and <code>record_limit</code> return bounded results with <code>complete: false</code>. Loops, invalid links, unsuccessful page responses, conflicts, timeouts and cancellations MUST NOT return partial data as a successful result.</p>
-<p>See the implementation’s <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/records/catalog.yaml">record example</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/paging/catalog.yaml">paged example</a>.</p>
+<p>See the implementation’s <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/records/catalog.yaml">record example</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/paging/catalog.yaml">paged example</a>.</p>
 
 <h2 id="security">Browser policy</h2>
 
@@ -277,7 +279,8 @@ success:
 </table>
 
 <h3 id="trace-storage">Trace storage</h3>
-<p>The default <code>traces/</code> directory receives one version-1 JSON document per traced run. It records run identity, workflow version and digest, runtime versions, timings, inputs, actions, outputs, assertions, status and diagnostics. Per-page entries record counts, elapsed time and outcomes without storing the page URL or row values there.</p>
+<p>By default, the runner writes one JSON document per traced run to <code>traces/</code>. Its <code>schema_version</code> is 3 for workflows with paging, 2 for other workflows with structured outputs and 1 for scalar outputs only.</p>
+<p>Each trace records run identity, workflow version and digest, runtime versions, timings, inputs, actions, outputs, assertions, status and diagnostics. Per-page entries record counts, elapsed time and outcomes without storing the page URL or row values there.</p>
 <p>If storage fails, preserve the original result or error and report <code>trace_error</code> with a null <code>trace_path</code> on the MCP payload. Independent evaluation requires saved browser evidence and reports <code>trace_storage</code> if it cannot save a required trace.</p>
 
 <h3 id="privacy">Redaction</h3>
@@ -298,9 +301,15 @@ uv run browser-to-mcp record https://books.toscrape.com/ \
   --output recordings/books.yaml</pre>
 <p>Review the events and hosts. Distinguish navigation caused by a click from a new <code>goto</code>. Bind inputs, select visible text or record fields, inspect the typed preview and review the whole plan. An explicit save validates and compiles the YAML before writing a new file. The authoring command refuses to overwrite existing files.</p>
 
-<h3 id="local-ui">Local browser interface</h3>
+<h3 id="local-ui">Local dashboard</h3>
 <p>Run <code>uv run browser-to-mcp ui</code> and open the temporary private URL printed in the terminal. The single-owner interface binds to <code>127.0.0.1</code>, checks the host, origin and bearer token for controls, and starts its own jobs worker. Keep the URL private and avoid starting a second worker for that directory.</p>
-<p>Create a task, answer questions, preview schemas and results, keep a draft, import it for independent tests, review and publish an exact version, then inspect run history. Refreshing the page reads state without repeating a run. The interface also supplies local MCP configuration and version history.</p>
+<p>Use <strong>MCP setup</strong> to connect an assistant. Create a task, answer questions in <strong>Build jobs</strong> and review the draft preview. Keeping a draft leaves it unpublished. Use <strong>Review &amp; tests</strong> for <a href="#verification">independent checks</a> before approving a specific version.</p>
+<ol>
+  <li>In <strong>Tools</strong>, search by name or filter by publication status. Choose <strong>Run tool</strong> on a published version.</li>
+  <li>Enter typed values or edit the synchronized JSON. The run targets the selected tool ID, version and candidate hash.</li>
+  <li>In <strong>Run history</strong>, inspect the records and paging summary. <strong>Partial</strong> means the tool returned valid rows but did not reach the end. Check the stop reason before using the data.</li>
+</ol>
+<p><strong>Copy JSON</strong> copies only the output values, including any paging summary. Open <strong>Technical details</strong> for the full operation. Refreshing the dashboard does not repeat a run.</p>
 
 <h2 id="jobs">Build jobs</h2>
 
@@ -327,7 +336,7 @@ uv run browser-to-mcp record https://books.toscrape.com/ \
 </tbody>
 </table>
 <p>Jobs move from <code>queued</code> to <code>running</code>. They may pause at <code>waiting_for_input</code> or <code>ready_for_review</code>. A current answer queues the next phase. Stale answers fail. <code>completed</code>, <code>failed</code> and <code>cancelled</code> are terminal. Keeping a candidate completes the job without registering a tool.</p>
-<p>The same request key and request return the original job while retained. A changed request conflicts. Reconnecting never repeats a running phase. Time spent waiting counts toward the wall limit, which defaults to 900 seconds. Worker cleanup normally retains completed drafts and terminal records for seven days. See <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/BUILD_JOBS.md">job limits and retention</a>.</p>
+<p>The same request key and request return the original job while retained. A changed request conflicts. Reconnecting never repeats a running phase. Time spent waiting counts toward the wall limit, which defaults to 900 seconds. Worker cleanup normally retains completed drafts and terminal records for seven days. See <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/AUTHORING.md#describe-a-task">how to run a worker</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/AUTHORING.md#optional-model-providers">configure a provider</a>.</p>
 
 <h2 id="verification">Draft verification</h2>
 
@@ -340,12 +349,12 @@ uv run browser-to-mcp record https://books.toscrape.com/ \
 </ol>
 <p>Only passed required cases qualify. Failed, blocked or untested requirements prevent approval. An expected refusal can pass its own check. A live runtime failure remains blocked. Optional observations cannot replace missing required coverage.</p>
 <p>Mixed plans may use pinned, script-free, network-isolated HTML for first-page <code>zero_results</code> and <code>changed_page</code> cases on a single navigation followed by record extraction. Synthetic cases cannot establish a live success or follow a Next link.</p>
-<p>See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/evaluation/catalog.json">example plan</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/DRAFT_CHECKS.md">verification walkthrough</a>.</p>
+<p>See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/evaluation/catalog.json">example plan</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/TOOL_LIBRARY.md#test-a-draft">verification walkthrough</a>.</p>
 
 <details id="verify-example">
 <summary>Verify the saved clothing example offline</summary>
 <p>Run this in the implementation checkout after setup. It checks the saved report and traces against the reviewed plan and candidate without contacting the site or publishing a tool.</p>
-<pre class="lang-bash">evidence=docs/evidence/shared-clothing-2026-11-02
+<pre class="lang-bash">evidence=tests/fixtures/catalogs/shared-clothing-2026-11-02
 uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
   "$evidence/plan.json" \
   --suite-sha256 sha256:9ff992cafc1260f8ac82d2e3ce695ceb651abaa244aa43ae78097a5392cb44e5 \
@@ -367,7 +376,7 @@ uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
 <tr><td><code>library retire</code></td><td>Clear the active version and retain evidence and history. Inspect changes with <code>library history</code>.</td></tr>
 </tbody>
 </table>
-<p><strong>Restart the library server after publishing, rolling back or retiring.</strong> It verifies and pins the full snapshot at startup. A running server continues to serve that snapshot, including new calls, until stopped. See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/TOOL_LIBRARY.md">publication commands</a>.</p>
+<p><strong>Restart the library server after publishing, rolling back or retiring.</strong> It verifies and pins the full snapshot at startup. A running server continues to serve that snapshot, including new calls, until stopped. See the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/TOOL_LIBRARY.md#approve-and-serve">publication commands</a>.</p>
 
 <h2 id="catalogs">Shared catalogs</h2>
 
@@ -380,18 +389,28 @@ uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
 
 <h3 id="catalog-result">Catalog result</h3>
 <p>Return <code>catalog</code>, <code>items</code>, <code>pages_read</code>, <code>complete</code> and <code>stop_reason</code>. Each item contains string fields <code>title</code>, <code>price_text</code> and <code>product_url</code>. Normalize titles and displayed prices and deduplicate by reviewed product link. Keep the publication and workflow trace identity in MCP metadata.</p>
-<p>The shared tool accepts only <code>end</code> or <code>page_limit</code>. A record limit becomes an assertion error. Single-page examples return one complete page for any valid limit and refuse newly detected pagination. The separate <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/examples/paging/catalog.yaml">local paging fixture</a> happens to use the same tool name. It has a different input schema and cannot share that name on the same server.</p>
+<p>The shared tool accepts only <code>end</code> or <code>page_limit</code>. A record limit becomes an assertion error. Single-page examples return one complete page for any valid limit and refuse newly detected pagination. The separate <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/paging/catalog.yaml">local paging fixture</a> happens to use the same tool name. It has a different input schema and cannot share that name on the same server.</p>
+
+<h3 id="catalog-demo">Clothing catalog walkthrough</h3>
+<p>The <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/README.md#demos">dashboard and terminal demos</a> use the <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/catalog/clothing.yaml">Listly practice workflow</a>. With <code>max_pages</code> set to 1, the recorded run returned 10 products and a partial result. Raising the limit to 10 returned all 100 products.</p>
+<p>With <code>jq</code> installed, run this command from the implementation checkout to print a CSV. It reads the live practice store, so the results can change.</p>
+<pre class="lang-bash">uv run python examples/mcp_demo.py \
+  --workflow-dir examples/catalog \
+  --tool-name practice_clothing \
+  --input max_pages=10 |
+  jq -r -f examples/catalog/gifts.jq</pre>
+<p>The demo client calls <code>practice_clothing</code> directly. The <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/catalog/gifts.jq">CSV filter</a> checks <code>call.outputs.collection.complete</code> before sorting <code>call.outputs.result</code> by price. Six products cost less than $50 in the recording. The shared <code>collect_catalog</code> tool returns <a href="#catalog-result"><code>items</code> and a top-level <code>complete</code> flag</a>.</p>
 
 <h2 id="evaluation">Evaluation and evidence</h2>
 
-<p>Report the task, environment, date, model or fixed replies, attempts and denominator for each comparison. Keep controlled results separate from live observations and human measurements. The following records are from the implementation repository.</p>
+<p>Report the task, environment, date, model or fixed replies, attempts and denominator for each comparison. Keep controlled results separate from live observations and human measurements. The controlled reports below come from the <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/ae4b092fc31408f4ead30b6411b838774e03d27f/docs/evidence">archived evidence</a>. The live observations link to the retained test fixtures.</p>
 <h3 id="controlled">Controlled checks</h3>
 <table>
 <thead><tr><th>Recorded run</th><th>Observed outcome</th></tr></thead>
 <tbody>
-<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/journey-2026-10-21.json">21 Oct 2026</a></td><td>Recording through authoring to STDIO. All 30 of 30 controlled calls matched the expected outcome, including expected failures.</td></tr>
-<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/release-2026-10-30.json">30 Oct 2026</a></td><td>Search tools across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
-<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/evidence/shared-catalog-2026-11-02.json">2 Nov 2026</a></td><td>Shared catalogs across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/ae4b092fc31408f4ead30b6411b838774e03d27f/docs/evidence/journey-2026-10-21.json">21 Oct 2026</a></td><td>Recording through authoring to STDIO. All 30 of 30 controlled calls matched the expected outcome, including expected failures.</td></tr>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/ae4b092fc31408f4ead30b6411b838774e03d27f/docs/evidence/release-2026-10-30.json">30 Oct 2026</a></td><td>Search tools across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
+<tr><td><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/ae4b092fc31408f4ead30b6411b838774e03d27f/docs/evidence/shared-catalog-2026-11-02.json">2 Nov 2026</a></td><td>Shared catalogs across three layouts. 9 of 9 builds and 90 of 90 calls matched.</td></tr>
 </tbody>
 </table>
 <p>The controlled journeys used real Chromium and a separate local MCP server. The two build studies supplied fixed proposal replies and used the Python MCP SDK. They establish software behavior on the tested fixtures. Model quality and human usability remain unmeasured by those studies.</p>
@@ -399,9 +418,9 @@ uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
 <h3 id="live">Live observations</h3>
 <p>The reviewed examples matched independent answers at these specific entry points. The original laptop and clothing sites remained blocked by the request policy. The later trials used replacement sites. Offline failure fixtures count only toward the refusal cases they test.</p>
 <ul>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-books-2026-11-01">Travel books</a> on 1 November 2026. The adapted Books to Scrape category returned 11 books on one page.</li>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-laptops-2026-11-01">Laptops</a> on 1 November 2026. TestingURL returned 15 products on one page, separating prices from ratings.</li>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/main/docs/evidence/shared-clothing-2026-11-02">Clothing</a> on 2 November 2026. Listly returned 100 products on ten pages, or ten products with a one-page limit.</li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/tests/fixtures/catalogs/shared-books-2026-11-01">Travel books</a> on 1 November 2026. The adapted Books to Scrape category returned 11 books on one page.</li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/tests/fixtures/catalogs/shared-laptops-2026-11-01">Laptops</a> on 1 November 2026. TestingURL returned 15 products on one page, separating prices from ratings.</li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/tests/fixtures/catalogs/shared-clothing-2026-11-02">Clothing</a> on 2 November 2026. Listly returned 100 products on ten pages, or ten products with a one-page limit.</li>
 </ul>
 
 <h3 id="claims">What can be claimed</h3>
@@ -410,7 +429,7 @@ uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
   <li><strong>Product value.</strong> Compare generic browser tools with generated tools using the same frozen model, task state, prompt, browser, network, budgets and validator. Report completion under policy, turns, tokens, calls, actions, latency, cost, violations, schema validity, provenance and diagnostic quality. Include preparation, review and maintenance.</li>
   <li><strong>Safety and resilience.</strong> Separate compliant completion, correct and incorrect refusals, and violations. Test delayed or changed pages, malformed outputs, blocked navigation, hostile text, network faults, manifest changes and protocol failures independently.</li>
 </ul>
-<p>Wider release evidence is still open. Outstanding work includes real client and model trials, complete cost data, manual comparisons, a timed newcomer walkthrough and repeat use. The under-ten-minute onboarding goal remains unverified.</p>
+<p>The project tracks <a href="https://github.com/browser-to-mcp/browser-to-mcp/issues/66">outstanding release evidence</a>. Open questions include real client and model performance, costs, manual comparisons, newcomer timing and repeat use. The under-ten-minute onboarding goal remains unverified.</p>
 
 <h2 id="conformance">Conformance</h2>
 
@@ -433,9 +452,10 @@ uv run browser-to-mcp check-evaluation examples/catalog/clothing.yaml \
 
 <h3 id="implementation">Reference implementation</h3>
 <ul>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/WORKFLOWS.md">Writing workflows</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/BROWSER_POLICY.md">browser restrictions</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/PAGING.md">paging rules</a></li>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/ONBOARDING_CHECK.md">Local walkthrough</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/TASK_BUILDER.md">task builder</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/LOCAL_INTERFACE.md">local interface</a></li>
-  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/CATALOG.md">Shared catalogs</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/main/docs/RELEASE_CHECKS.md">release checks</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/README.md#quickstart">Local quickstart</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/README.md#client-configuration">MCP client configuration</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/WORKFLOWS.md">Writing workflows</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/WORKFLOWS.md#local-catalog">local paging examples</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/SECURITY.md#browser-access">browser restrictions</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/AUTHORING.md">Recording and task building</a>, <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/docs/TOOL_LIBRARY.md">testing and publishing</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/examples/catalog">catalog workflows</a></li>
+  <li><a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/CONTRIBUTING.md#checks-and-releases">Checks and releases</a> and <a href="https://github.com/browser-to-mcp/browser-to-mcp/blob/dfab6655f413b32db35a8c80d2ca36dbe3a8829d/SECURITY.md#report-a-vulnerability-privately">private vulnerability reporting</a></li>
 </ul>
 <h3 id="related">Related specifications and research</h3>
 <ul>
