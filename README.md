@@ -36,7 +36,7 @@ The publication has no external runtime dependencies.
 
 1. Edit the source or template. Run `python3 build.py` with Python 3.9+ to regenerate [`index.html`](index.html).
 2. Open `index.html` directly. Use Cmd/Ctrl + K to search. Without JavaScript, all sections and commands remain readable.
-3. Run `python3 build.py --check` and include the regenerated HTML with your changes. The Pages workflow checks it before deployment.
+3. Run `python3 build.py --check` and include the regenerated HTML with your changes. Pull requests run the same check and validate the JavaScript syntax. Merging to main publishes the checked site.
 
 To check the standards source separately with Bikeshed, run
 `uvx --python 3.12 bikeshed spec index.bs /tmp/browser-workflow-tools.html`.

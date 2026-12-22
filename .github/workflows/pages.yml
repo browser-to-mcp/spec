@@ -1,24 +1,22 @@
-name: Deploy proposal site
+name: Check and publish proposal
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'publish' }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  check:
+    name: Check publication
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,11 +25,26 @@ jobs:
       - name: Check that the publication matches the draft
         run: python3 build.py --check
 
+      - name: Check browser script syntax
+        run: node --check assets/spec.js
+
       - name: Upload proposal site
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
 
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: check
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
