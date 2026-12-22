@@ -6,7 +6,7 @@
 
 A community proposal for turning a reviewed browser workflow into a typed,
 read-only Model Context Protocol tool. This draft tracks the local V0
-implementation at [`ddda521`](https://github.com/browser-to-mcp/browser-to-mcp/tree/ddda521c4954b074bc95fd6f446da6f69d081079).
+implementation at [`dfab665`](https://github.com/browser-to-mcp/browser-to-mcp/tree/dfab6655f413b32db35a8c80d2ca36dbe3a8829d).
 It has no official W3C or MCP standards status.
 
 ## Find a section
