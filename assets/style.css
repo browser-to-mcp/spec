@@ -264,7 +264,7 @@ pre { margin: 16px 0; padding: 18px 20px; overflow-x: auto; line-height: 1.7; ta
 :root:not(.interactive) .commands pre + pre { border-top: 1px solid var(--line) }
 details .snippet { margin: 0; border-width: 1px 0 0; border-radius: 0 0 12px 12px }
 .toolbar { border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 20px; font-size: 13px; min-height: 41px; font-weight: 550; color: var(--muted) }
-[role="tablist"] { display: flex; gap: clamp(14px, 3.5cqi, 28px); overflow-x: auto }
+[role="tablist"] { display: flex; flex-wrap: wrap; column-gap: clamp(14px, 3.5cqi, 28px) }
 [role="tab"] { border-bottom: 2px solid transparent; height: 45px; white-space: nowrap }
 [aria-selected="true"] { color: var(--accent-ink); border-color: var(--accent) }
 [role="tab"]:focus-visible { outline-offset: -2px }
@@ -362,7 +362,7 @@ body:has(dialog[open]) { overflow: hidden }
   .flow li:not(:last-child)::after { left: calc(150% - 29px) }
   .flow a { font-size: 11px; letter-spacing: -.02em; line-height: 1.35; gap: 8px }
   .toolbar { font-size: 12px }
-  [role="tablist"] { gap: 12px }
+  [role="tablist"] { column-gap: 12px }
   footer { font-size: 13px }
   table, tbody, td { display: block }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
